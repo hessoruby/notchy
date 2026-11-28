@@ -1,0 +1,67 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r windows/requirements.txt pytest
+      - run: python -m pytest -q windows/tests
+      - name: Shell scripts parse
+        run: bash -n install.sh scripts/notch-run scripts/clip-to-tray.sh
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r windows/requirements.txt pyinstaller
+      - name: Bundle the Material Symbols font (Apache-2.0)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/google/material-design-icons/raw/master/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf"
+          Invoke-WebRequest -Uri $url -OutFile "windows/notchy/fonts/MaterialSymbolsRounded.ttf"
+      - name: Build Notchy.exe
+        working-directory: windows
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name Notchy
+          --add-data "notchy/qml;notchy/qml"
+          --add-data "notchy/fonts;notchy/fonts"
+          run_notchy.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Notchy-windows
+          path: windows/dist/Notchy.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Notchy-windows
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: Notchy.exe
+          body_path: docs/releases/${{ github.ref_name }}.md

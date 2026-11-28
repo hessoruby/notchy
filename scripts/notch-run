@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# notch-run: run a command and show it live in the dynamic island, with a tick or
+# cross when it ends. Works with interactive commands (sudo prompts, pacman's [Y/n]).
+#
+#   notch-run sudo pacman -Syu
+#   notch-run -l "Build" make -j8
+#
+# For pacman/yay/paru the pill shows the package being installed, read from
+# /var/log/pacman.log. Exit status is passed through unchanged.
+set -u
+
+label=""
+if [[ ${1:-} == "-l" ]]; then
+    label=${2:-}
+    shift 2 || true
+fi
+if (( $# == 0 )); then
+    echo "usage: notch-run [-l label] command [args...]" >&2
+    exit 2
+fi
+
+cmd=$1
+[[ $cmd == sudo && $# -gt 1 ]] && cmd=$2
+[[ -n $label ]] || label=$(basename -- "$cmd")
+id="run-$$-$(date +%s%N)"
+
+ipc() { qs -c "${NOTCHY_CONFIG:-notchy}" ipc call islandProgress "$@" >/dev/null 2>&1 || true; }
+
+ipc begin "$id" "$label"
+
+# Heartbeat (so a closed terminal doesn't leave a stuck pill) and, for package
+# managers, the latest package line from pacman's log.
+(
+    log=/var/log/pacman.log
+    is_pkg=0
+    case $(basename -- "$cmd") in pacman|yay|paru) is_pkg=1 ;; esac
+    start=$(stat -c %s "$log" 2>/dev/null || echo 0)
+    last="" beat=0
+    while sleep 2; do
+        detail=""
+        if (( is_pkg )); then
+            detail=$(tail -c +"$((start + 1))" "$log" 2>/dev/null \
+                | grep -E '\[ALPM\] (upgraded|installed|removed|reinstalled|downgraded) ' | tail -n1 \
+                | sed -E 's/.*\[ALPM\] ([a-z]+) ([^ ]+).*/\1 \2/')
+        fi
+        beat=$((beat + 2))
+        if [[ $detail != "$last" || $beat -ge 20 ]]; then
+            ipc update "$id" -1 "$detail"
+            last=$detail beat=0
+        fi
+    done
+) &
+watcher=$!
+trap 'kill "$watcher" 2>/dev/null' EXIT
+
+"$@"
+code=$?
+
+kill "$watcher" 2>/dev/null
+wait "$watcher" 2>/dev/null
+ipc end "$id" "$code"
+exit "$code"

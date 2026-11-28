@@ -1,0 +1,10 @@
+singleton Style 1.0 Style.qml
+Label 1.0 Label.qml
+Icon 1.0 Icon.qml
+Btn 1.0 Btn.qml
+Toggle 1.0 Toggle.qml
+Field 1.0 Field.qml
+Equalizer 1.0 Equalizer.qml
+NookPage 1.0 NookPage.qml
+NotesPage 1.0 NotesPage.qml
+SettingsPage 1.0 SettingsPage.qml

@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+build/
+dist/
+*.spec
+windows/notchy/fonts/*.ttf
+windows/notchy/fonts/*.otf
+.pytest_cache/
