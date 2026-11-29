@@ -7,10 +7,10 @@ bar and doesn't take up space.
 ![Notchy open on the Nook tab](docs/screenshots/nook.png)
 
 There are two versions. The Linux one runs on [Quickshell](https://quickshell.org) and has
-everything. The Windows one is a separate app with the main features. Both read the same kind
+everything. The Windows one is a separate, native app. Both read the same kind
 of settings file, and you can change almost everything from the Settings tab inside the notch.
 
-This is the first release. I use it every day and keep adding things, so expect updates.
+I use it every day and keep adding things, so expect updates.
 
 | | |
 |---|---|
@@ -22,22 +22,26 @@ This is the first release. I use it every day and keep adding things, so expect 
 | | Linux | Windows |
 |---|:-:|:-:|
 | Now playing with cover and controls, swipe sideways to skip | yes | yes |
+| Music tab: seek, shuffle, switch the audio output, synced lyrics | yes | yes |
+| Quick controls: volume, brightness, mic mute, Wi-Fi, Bluetooth | | yes |
 | Volume pop-up, charger plugged in, low battery | yes | yes |
 | Focus timer (pomodoro) | yes | yes |
-| Shortcuts: up to four buttons for apps, folders or sites | yes | yes |
+| Shortcuts: up to eight buttons for apps, folders or sites | 4 | 8 |
 | To-dos and a scratch note | yes | yes |
+| Calendar with reminders | yes | yes |
+| Files tray: drop files on the notch, drag them out again | yes | yes |
+| Your photo, a photo slideshow, or a GitHub profile card | | yes |
 | CPU, memory and battery at a glance | yes | yes |
 | Drag it sideways to move it (snaps left, centre or right), drag up to tuck it away | yes | yes |
 | One notch per monitor, including ones you plug in later | yes | yes |
+| Keeps the top of the screen free, so maximized windows start below it | | yes |
 | Start with the computer | | yes |
 | Brightness, Bluetooth, Wi-Fi and VPN pop-ups | yes | |
 | Download progress for `~/Downloads` | yes | |
-| Calendar with reminders and a countdown to your next event | yes | |
-| Files tray: drop files on the notch, Ctrl+V parks the clipboard, send to your phone with KDE Connect | yes | |
 | `notch-run` shows any long command live in the notch | yes | |
 | Mic, camera and screen-share dots, screen recording timer | yes | |
 | Notifications and lyrics in the pill (both off until you turn them on) | yes | |
-| Hides while a window is fullscreen | Hyprland | |
+| Hides while a window is fullscreen | Hyprland | yes |
 
 ## Linux
 
@@ -75,10 +79,15 @@ a cross.
 
 ## Windows
 
-Get `Notchy.exe` from [Releases](../../releases) and run it. It sits in the system tray, where
-right-click gives you Settings and Quit. Turn on Settings, System, Start with Windows if you
-want it there after a restart.
+Get `Notchy-Setup.exe` from [Releases](../../releases) and run it. It installs for your user
+only (no admin rights) and starts with Windows unless you untick that. There is also a plain
+`Notchy.exe` if you'd rather not install anything.
 
+Notchy reserves a thin strip at the top of each screen, the way the taskbar does, so maximized
+windows start below the notch instead of under it. You can turn that off in Settings, System.
+It hides while a game, video or presentation is fullscreen.
+
+It sits in the system tray, where right-click gives you Settings, Start with Windows and Quit.
 Running it a second time talks to the copy that's already open, so these work as hotkeys:
 
 ```
@@ -90,12 +99,12 @@ Notchy.exe --quit
 Windows may warn that the app is from an unknown publisher, because it isn't code-signed.
 Click "More info", then "Run anyway".
 
-To run from source instead:
+The Windows app is written in Rust with [Slint](https://slint.dev). To build it yourself:
 
 ```sh
-cd windows
-pip install -r requirements.txt
-python -m notchy
+cd windows-rs
+cargo build --release      # on Windows: target\release\notchy.exe
+cargo test
 ```
 
 ## Settings
@@ -129,17 +138,18 @@ a wallpaper the panel is plain black.
 ## Privacy
 
 Everything stays on your computer. Notes, to-dos, events and the tray are saved in your home
-folder and only your user can read them. The one thing that goes online is lyrics: if you turn
-them on, the song's title, artist, album and length are sent to [lrclib.net](https://lrclib.net)
-to find the words. Notification images are only loaded from your computer, never from the
-internet. Shortcut commands run exactly as you wrote them in your config.
+folder and only your user can read them. Notchy only goes online for two things you turn on
+yourself: lyrics (the song's title, artist, album and length go to [lrclib.net](https://lrclib.net))
+and, on Windows, the GitHub card (your chosen user name goes to api.github.com, at most once an
+hour, without signing in). Notification images are only loaded from your computer, never from
+the internet. Shortcut commands run exactly as you wrote them in your config.
 
 ## Credits
 
 The Linux version grew out of the dynamic island I built in my
 [end-4/dots-hyprland](https://github.com/end-4/dots-hyprland) setup (GPL-3.0), and some of its
 services (media, notifications, CPU and memory) come from there. Icons are Material Symbols by
-Google (Apache-2.0).
+Google (Apache-2.0) on Linux and Segoe Fluent Icons (part of Windows) on Windows.
 
 ## License
 

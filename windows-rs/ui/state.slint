@@ -1,0 +1,183 @@
+export struct MediaInfo {
+    has: bool,
+    title: string,
+    artist: string,
+    playing: bool,
+    length: float,
+    can-seek: bool,
+    has-shuffle: bool,
+    shuffle: bool,
+    has-art: bool,
+    art: image,
+}
+
+export struct TabInfo { id: string, glyph: string, label: string }
+export struct LinkInfo { name: string, glyph: string }
+export struct TodoInfo { content: string, done: bool }
+export struct ShelfItem { name: string, glyph: string, is-image: bool, thumb: image }
+export struct DeviceInfo { id: string, name: string, glyph: string, current: bool }
+export struct DayCell { day: int, in-month: bool, today: bool, selected: bool, has-events: bool, weekend: bool }
+export struct EventInfo { id: string, title: string, detail: string }
+export struct Choice { value: string, label: string }
+export struct OrderItem { value: string, label: string, pos: int }
+
+export global State {
+    in property <[TabInfo]> tabs;
+    in property <string> anchor: "center";
+    in property <length> margin-x: 16px;
+    in property <bool> tucked;
+    in property <bool> open-on-hover: true;
+    in property <duration> hover-delay: 160ms;
+    in property <duration> close-delay: 380ms;
+    in property <bool> gestures: true;
+    in property <bool> activity-line;
+    in property <bool> show-media-activity: true;
+    in property <[string]> nook-cards: ["media", "controls", "photo", "stats", "launcher"];
+    in property <int> battery-low: 20;
+
+    in property <MediaInfo> media;
+    in property <float> media-position;
+    in property <float> volume;
+    in property <bool> muted;
+    in property <bool> volume-available;
+    in property <float> brightness;
+    in property <bool> brightness-available;
+    in property <bool> mic-muted;
+    in property <bool> mic-available;
+    in property <bool> wifi-on;
+    in property <bool> wifi-available;
+    in property <bool> bt-on;
+    in property <bool> bt-available;
+    in property <float> cpu;
+    in property <float> memory;
+    in property <bool> battery-available;
+    in property <float> battery;
+    in property <bool> charging;
+    in property <[DeviceInfo]> outputs;
+
+    in property <string> flash-kind;
+    in property <string> flash-text;
+    in property <bool> flash-critical;
+
+    in property <bool> timer-running;
+    in property <bool> timer-on-break;
+    in property <int> timer-left;
+    in property <int> timer-lap;
+    in property <int> timer-focus-minutes: 25;
+
+    in property <[TodoInfo]> todos;
+    in property <string> note;
+
+    in property <[LinkInfo]> links;
+    in property <bool> has-photo;
+    in property <image> photo;
+    in property <string> photo-title;
+    in property <string> photo-subtitle;
+    in property <string> photo-source: "local";
+
+    in property <[ShelfItem]> shelf;
+    in property <bool> file-hover;
+
+    in property <string> lyrics-status;
+    in property <[string]> lyrics;
+    in property <int> lyrics-index: -1;
+    in property <string> lyrics-plain;
+
+    in property <string> month-label;
+    in property <[string]> weekday-labels: ["M", "T", "W", "T", "F", "S", "S"];
+    in property <[DayCell]> days;
+    in property <string> selected-label;
+    in property <[EventInfo]> day-events;
+    in property <string> today-label;
+    in property <string> today-weekday;
+    in property <string> calendar-message;
+
+    in property <string> config-path;
+    in property <string> data-path;
+    in property <int> pill-height-value: 34;
+    in property <int> idle-width-value: 196;
+    in property <int> pill-radius-value: 17;
+    in property <int> expanded-radius-value: 28;
+    in property <int> offset-y-value: 6;
+    in property <int> margin-x-value: 16;
+    in property <int> hover-delay-value: 160;
+    in property <int> close-delay-value: 380;
+    in property <int> break-minutes: 5;
+    in property <int> long-break-minutes: 15;
+    in property <int> cycles: 4;
+    in property <bool> glass-on: true;
+    in property <string> accent-value: "#0a84ff";
+    in property <string> background-value: "#000000";
+    in property <string> font-value;
+    in property <string> wallpaper-value;
+    in property <string> screens-value;
+    in property <string> photo-path-value;
+    in property <string> github-value;
+    in property <int> slideshow-value;
+    in property <bool> act-media: true;
+    in property <bool> act-volume: true;
+    in property <bool> act-brightness: true;
+    in property <bool> act-charging: true;
+    in property <bool> act-battery: true;
+    in property <bool> act-calendar: true;
+    in property <int> battery-critical: 10;
+    in property <bool> reserve-space: true;
+    in property <bool> hide-fullscreen: true;
+    in property <string> autostart: "off";
+    in property <[OrderItem]> all-tabs;
+    in property <[OrderItem]> all-cards;
+    in property <string> this-screen;
+    in property <[string]> link-targets;
+    in property <[string]> link-icons;
+    in property <[string]> link-names;
+}
+
+export global Actions {
+    callback activate-window();
+    callback region-changed();
+    callback media-toggle();
+    callback media-next();
+    callback media-previous();
+    callback media-seek(float);
+    callback media-shuffle(bool);
+    callback set-output(string);
+    callback lyrics-wanted(bool);
+    callback set-volume(float);
+    callback toggle-mute();
+    callback set-brightness(float);
+    callback toggle-mic();
+    callback toggle-wifi();
+    callback toggle-bluetooth();
+    callback panel-opened();
+    callback timer-toggle();
+    callback timer-reset();
+    callback todo-add(string);
+    callback todo-toggle(int);
+    callback todo-remove(int);
+    callback todo-clear-done();
+    callback note-edited(string);
+    callback launch(int);
+    callback photo-clicked();
+    callback shelf-open(int);
+    callback shelf-remove(int);
+    callback shelf-clear();
+    callback shelf-drag(int);
+    callback calendar-shift(int);
+    callback calendar-select(int);
+    callback event-add(string, string, int);
+    callback event-remove(string);
+    callback set-option(string, string);
+    callback set-bool(string, bool);
+    callback set-int(string, int);
+    callback toggle-tab(string);
+    callback move-tab(string, int);
+    callback toggle-card(string);
+    callback move-card(string, int);
+    callback set-link(int, string, string);
+    callback add-link();
+    callback remove-link(int);
+    callback set-autostart(bool);
+    callback pick-photo(bool);
+    callback open-config();
+    callback open-data();
+}

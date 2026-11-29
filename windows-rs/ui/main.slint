@@ -1,0 +1,430 @@
+import { Theme, Icons } from "theme.slint";
+import { State, Actions, TabInfo } from "state.slint";
+import { Icon, Label } from "widgets.slint";
+import { NookPage, Fmt } from "nook.slint";
+import { MusicPage, CalendarPage, TrayPage, NotesPage, TimerPage } from "pages.slint";
+import { SettingsPage } from "settings.slint";
+
+export { State, Actions, Theme }
+export { Tray } from "tray.slint";
+
+export struct Region {
+    x: int, y: int, w: int, h: int, r: int,
+    sx: int, sy: int, sw: int, sh: int, sr: int,
+}
+
+component Equalizer inherits Rectangle {
+    in property <bool> playing;
+    in property <bool> active: true;
+    private property <bool> phase;
+    width: 18px;
+    height: 14px;
+    Timer {
+        interval: 280ms;
+        running: root.playing && root.active;
+        triggered => { root.phase = !root.phase; }
+    }
+    for i in 4: Rectangle {
+        x: i * 5px;
+        width: 3px;
+        y: parent.height - self.height;
+        height: !root.playing ? 3px : (mod(i, 2) == 0) == root.phase ? (6px + mod(i * 5, 9) * 1px) : (3px + mod(i, 2) * 2px);
+        border-radius: 1.5px;
+        background: Theme.text;
+        animate height { duration: 260ms; easing: ease-in-out; }
+    }
+}
+
+export component Island inherits Window {
+    no-frame: true;
+    background: transparent;
+    title: "Notchy";
+    always-on-top: true;
+    default-font-family: Theme.text-font;
+
+    in property <bool> window-hovered;
+    in property <length> monitor-width: 1920px;
+    in property <length> monitor-height: 1080px;
+    in property <length> window-top-offset: 0px;
+    in-out property <bool> expanded;
+    in-out property <string> current-tab: State.tabs.length > 0 ? State.tabs[0].id : "nook";
+    out property <Region> region: {
+        x: body.x / 1px, y: max(0px, body.y) / 1px, w: body.width / 1px,
+        h: max(8px, body.y + body.height - max(0px, body.y)) / 1px,
+        r: body.border-radius / 1px,
+        sx: strip.opacity > 0.01 ? strip.x / 1px : 0, sy: strip.y / 1px,
+        sw: strip.opacity > 0.01 ? strip.width / 1px : 0, sh: strip.height / 1px, sr: strip.height / 2px,
+    };
+
+    private property <bool> opened-by-command;
+    private property <bool> hover-armed: true;
+    private property <bool> pinned: notes.typing;
+    private property <length> drag-x;
+    private property <length> drag-y;
+    private property <bool> dragging;
+    private property <bool> drag-moved;
+
+    changed region => { Actions.region-changed(); }
+    changed expanded => {
+        if self.expanded {
+            Actions.panel-opened();
+        } else if self.window-hovered {
+            self.hover-armed = false;
+        }
+    }
+    changed window-hovered => {
+        if self.window-hovered {
+            self.opened-by-command = false;
+        } else {
+            self.hover-armed = true;
+        }
+    }
+
+    public function open-tab(tab: string) {
+        if tab != "" { root.current-tab = tab; }
+        root.opened-by-command = !root.window-hovered;
+        root.expanded = true;
+        close-timer.restart();
+    }
+    public function close-panel() {
+        root.expanded = false;
+    }
+
+    private property <string> activity: State.flash-kind != "" ? State.flash-kind
+        : State.timer-running ? "timer"
+        : State.media.has && State.show-media-activity ? "media" : "idle";
+    private property <length> collapsed-width:
+        activity == "idle" ? Theme.idle-width
+        : activity == "media" || activity == "timer" ? 262px
+        : activity == "volume" || activity == "brightness" ? 318px : 300px;
+    private property <bool> tucked-now: State.tucked && !expanded && !window-hovered && State.flash-kind == "" && !dragging;
+    private property <string> drag-target: (body.x + body.width / 2) < root.width / 3 ? "left"
+        : (body.x + body.width / 2) > 2 * root.width / 3 ? "right" : "center";
+
+    private property <length> pad-x: 22px;
+    private property <length> pad-top: 14px;
+    private property <length> pad-bottom: 18px;
+    private property <length> page-width:
+        current-tab == "music" ? music.preferred-width
+        : current-tab == "calendar" ? calendar.preferred-width
+        : current-tab == "tray" ? tray.preferred-width
+        : current-tab == "notes" ? notes.preferred-width
+        : current-tab == "timer" ? timer.preferred-width
+        : current-tab == "settings" ? settings.preferred-width
+        : nook.preferred-width;
+    private property <length> page-height:
+        current-tab == "music" ? music.preferred-height
+        : current-tab == "calendar" ? calendar.preferred-height
+        : current-tab == "tray" ? tray.preferred-height
+        : current-tab == "notes" ? notes.preferred-height
+        : current-tab == "timer" ? timer.preferred-height
+        : current-tab == "settings" ? settings.preferred-height
+        : nook.preferred-height;
+    private property <length> expanded-width: min(root.width - 24px, page-width + 2 * pad-x);
+    private property <length> expanded-height: page-height + pad-top + pad-bottom;
+
+    Timer {
+        interval: State.hover-delay;
+        running: root.window-hovered && root.hover-armed && !root.expanded && State.open-on-hover && !root.dragging;
+        triggered => { root.expanded = true; }
+    }
+    close-timer := Timer {
+        interval: root.opened-by-command ? 8s : State.close-delay;
+        running: !root.window-hovered && root.expanded && !root.pinned;
+        triggered => { root.expanded = false; }
+    }
+
+    function body-x(w: length) -> length {
+        if State.anchor == "left" { return State.margin-x; }
+        if State.anchor == "right" { return root.width - w - State.margin-x; }
+        (root.width - w) / 2
+    }
+
+    FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape && root.expanded {
+                root.expanded = false;
+                return accept;
+            }
+            reject
+        }
+
+        body := Rectangle {
+            property <float> glass: root.expanded && Theme.glass && Theme.has-wallpaper ? 1 : 0;
+            animate glass { duration: root.expanded ? 420ms : 160ms; }
+            x: root.body-x(self.width) + root.drag-x;
+            y: Theme.top-gap + root.drag-y - (root.tucked-now ? self.height - 6px - Theme.top-gap : 0px);
+            animate y { duration: root.dragging ? 0ms : 360ms; easing: cubic-bezier(0.3, 1.45, 0.5, 1); }
+            width: root.expanded ? root.expanded-width : root.tucked-now ? 84px : root.collapsed-width;
+            height: root.expanded ? root.expanded-height : Theme.pill-height;
+            border-radius: root.expanded ? Theme.expanded-radius : Theme.collapsed-radius;
+            animate width, height, border-radius {
+                duration: root.expanded ? 460ms : 320ms;
+                easing: root.expanded ? cubic-bezier(0.22, 1.28, 0.36, 1) : cubic-bezier(0.4, 0, 0.12, 1);
+            }
+            clip: true;
+            background: Theme.base;
+
+            if Theme.has-wallpaper && body.glass > 0: Image {
+                x: -body.x;
+                y: -body.y - root.window-top-offset;
+                width: root.monitor-width;
+                height: root.monitor-height;
+                source: Theme.wallpaper;
+                image-fit: cover;
+                opacity: body.glass;
+            }
+            if body.glass > 0: Rectangle {
+                background: @linear-gradient(180deg,
+                    Theme.base 0%,
+                    Theme.base 30%,
+                    Theme.base.with-alpha(0.52) 62%,
+                    Theme.base.with-alpha(0.24) 100%);
+            }
+            if body.glass > 0: Rectangle {
+                border-radius: body.border-radius;
+                border-width: 1px;
+                border-color: Theme.glass-rim;
+                opacity: body.glass;
+            }
+
+            TouchArea {
+                enabled: !root.expanded;
+                mouse-cursor: pointer;
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        root.drag-moved = false;
+                    } else if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                        if root.drag-moved {
+                            let dx = root.drag-x;
+                            let dy = root.drag-y;
+                            let target = root.drag-target;
+                            root.drag-x = 0;
+                            root.drag-y = 0;
+                            root.dragging = false;
+                            if dy <= -24px {
+                                Actions.set-bool("position.tucked", true);
+                            } else if dy >= 24px {
+                                Actions.set-bool("position.tucked", false);
+                            } else if abs(dx) > 24px && target != State.anchor {
+                                Actions.set-option("position.anchor", target);
+                            }
+                        } else {
+                            root.open-tab("");
+                        }
+                    }
+                }
+                moved => {
+                    if self.pressed && State.gestures {
+                        let tx = self.mouse-x - self.pressed-x;
+                        let ty = self.mouse-y - self.pressed-y;
+                        if !root.drag-moved && (abs(tx) > 10px || abs(ty) > 10px) {
+                            root.drag-moved = true;
+                            root.dragging = true;
+                        }
+                        if root.drag-moved {
+                            let base = root.body-x(body.width);
+                            if abs(tx) > abs(ty) {
+                                root.drag-x = clamp(tx, -base, root.width - body.width - base);
+                                root.drag-y = 0;
+                            } else {
+                                root.drag-x = 0;
+                                root.drag-y = clamp(ty, -40px, 40px);
+                            }
+                        }
+                    }
+                }
+                scroll-event(e) => {
+                    if !State.gestures { return reject; }
+                    if abs(e.delta-x) > abs(e.delta-y) && abs(e.delta-x) > 20px {
+                        if e.delta-x < 0 { Actions.media-next(); } else { Actions.media-previous(); }
+                        return accept;
+                    }
+                    if e.delta-y < -10px {
+                        root.open-tab("");
+                        return accept;
+                    }
+                    reject
+                }
+            }
+
+            Rectangle {
+                x: 12px;
+                y: 0;
+                width: parent.width - 24px;
+                height: Theme.pill-height;
+                opacity: root.expanded || root.tucked-now || (root.dragging && root.drag-x != 0) ? 0 : 1;
+                animate opacity { duration: root.expanded ? 90ms : 260ms; }
+
+                if root.activity == "media": HorizontalLayout {
+                    alignment: space-between;
+                    Rectangle {
+                        width: 22px;
+                        height: 22px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 6px;
+                        background: Theme.surface-high;
+                        clip: true;
+                        if State.media.has-art: Image { width: parent.width; height: parent.height; source: State.media.art; image-fit: cover; }
+                        if !State.media.has-art: Icon { glyph: Icons.music; size: 11px; color: Theme.text-secondary; }
+                    }
+                    Equalizer {
+                        y: (parent.height - self.height) / 2;
+                        playing: State.media.playing;
+                        active: !root.expanded && !root.tucked-now;
+                    }
+                }
+                if root.activity == "timer": HorizontalLayout {
+                    alignment: space-between;
+                    Icon { glyph: State.timer-on-break ? Icons.cafe : Icons.timer; size: 15px; color: State.timer-on-break ? Theme.green : Theme.orange; }
+                    Label {
+                        text: Fmt.time(State.timer-left);
+                        color: State.timer-on-break ? Theme.green : Theme.orange;
+                        font-size: 14px;
+                        font-weight: 600;
+                    }
+                }
+                if root.activity == "volume" || root.activity == "brightness": HorizontalLayout {
+                    spacing: 12px;
+                    property <float> level: root.activity == "volume" ? (State.muted ? 0 : min(1, State.volume)) : State.brightness;
+                    Icon {
+                        width: 20px;
+                        glyph: root.activity == "brightness" ? Icons.brightness
+                            : State.muted ? Icons.mute : level < 0.34 ? Icons.volume1 : level < 0.67 ? Icons.volume2 : Icons.volume3;
+                        size: 15px;
+                    }
+                    HorizontalLayout {
+                        spacing: 3px;
+                        for i in 16: Rectangle {
+                            height: 6px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 2px;
+                            background: i < round(level * 16) ? Theme.text : #ffffff29;
+                        }
+                    }
+                    Label { width: 30px; text: round(level * 100); horizontal-alignment: right; color: Theme.text-secondary; font-weight: 600; }
+                }
+                if root.activity == "charging" || root.activity == "battery" || root.activity == "lap" || root.activity == "reminder": HorizontalLayout {
+                    spacing: 10px;
+                    property <color> tint: root.activity == "charging" ? Theme.green
+                        : root.activity == "battery" && State.flash-critical ? Theme.red
+                        : root.activity == "reminder" ? Theme.accent : Theme.orange;
+                    Icon {
+                        width: 18px;
+                        glyph: root.activity == "charging" ? Icons.bolt : root.activity == "battery" ? Icons.battery : root.activity == "reminder" ? Icons.calendar : Icons.alarm;
+                        size: 15px;
+                        color: tint;
+                    }
+                    Label { text: State.flash-text; font-weight: 600; horizontal-stretch: 1; }
+                    if root.activity == "charging" || root.activity == "battery": Label {
+                        text: round(State.battery * 100) + "%";
+                        color: tint;
+                        font-weight: 600;
+                    }
+                }
+            }
+
+            if root.dragging && root.drag-x != 0: HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                Icon {
+                    glyph: root.drag-target == "left" ? Icons.chevron-left : root.drag-target == "right" ? Icons.chevron-right : Icons.up;
+                    size: 13px;
+                    color: Theme.accent;
+                }
+                Label { text: root.drag-target == "left" ? "Left" : root.drag-target == "right" ? "Right" : "Centre"; font-weight: 600; }
+            }
+
+            if State.activity-line && !root.expanded && !root.tucked-now: Rectangle {
+                property <float> progress: root.activity == "media" ? (State.media.length > 0 ? State.media-position / State.media.length : -1)
+                    : root.activity == "timer" ? 1 - State.timer-left / max(1, State.timer-lap)
+                    : root.activity == "volume" ? (State.muted ? 0 : min(1, State.volume)) : -1;
+                visible: progress >= 0;
+                x: body.border-radius;
+                y: parent.height - 3px;
+                width: max(0px, (parent.width - 2 * body.border-radius) * min(1, progress));
+                height: 2px;
+                border-radius: 1px;
+                background: root.activity == "timer" ? (State.timer-on-break ? Theme.green : Theme.orange) : Theme.accent;
+                animate width { duration: 400ms; easing: ease-out; }
+            }
+
+            Rectangle {
+                x: (parent.width - root.page-width) / 2;
+                y: root.pad-top;
+                width: root.page-width;
+                height: root.page-height;
+                opacity: root.expanded ? 1 : 0;
+                visible: self.opacity > 0.01;
+                animate opacity { duration: root.expanded ? 300ms : 120ms; }
+
+                if root.expanded && State.gestures && root.current-tab == "nook": TouchArea {
+                    scroll-event(e) => {
+                        if e.delta-y > 40px {
+                            root.expanded = false;
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+                nook := NookPage { visible: root.current-tab == "nook"; }
+                music := MusicPage { visible: root.current-tab == "music"; }
+                calendar := CalendarPage { visible: root.current-tab == "calendar"; }
+                tray := TrayPage { visible: root.current-tab == "tray"; }
+                notes := NotesPage { visible: root.current-tab == "notes"; }
+                timer := TimerPage { visible: root.current-tab == "timer"; }
+                settings := SettingsPage { visible: root.current-tab == "settings"; }
+            }
+        }
+
+        strip := Rectangle {
+            x: body.x + (body.width - self.width) / 2;
+            y: body.y + body.height + 8px;
+            width: tabs.preferred-width + 8px;
+            height: 36px;
+            border-radius: 18px;
+            background: Theme.dock;
+            border-width: 1px;
+            border-color: Theme.glass-rim;
+            opacity: root.expanded && State.tabs.length > 1 ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: root.expanded ? 280ms : 100ms; }
+
+            tabs := HorizontalLayout {
+                x: 4px;
+                spacing: 2px;
+                for t in State.tabs: Rectangle {
+                    property <bool> current: root.current-tab == t.id;
+                    y: 4px;
+                    height: 28px;
+                    property <length> label-width: measure.preferred-width;
+                    width: current ? 14px + 6px + label-width + 22px : 34px;
+                    animate width { duration: 300ms; easing: cubic-bezier(0.22, 1.28, 0.36, 1); }
+                    border-radius: 14px;
+                    background: current ? Theme.surface-higher : tt.has-hover ? #ffffff12 : transparent;
+                    clip: true;
+                    accessible-role: tab;
+                    accessible-label: t.label;
+                    accessible-action-default => { root.current-tab = t.id; }
+                    row := HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        Icon { glyph: t.glyph; size: 14px; color: current ? Theme.text : Theme.text-secondary; }
+                        if current: Label { text: t.label; font-size: 12px; font-weight: 600; overflow: clip; }
+                    }
+                    measure := Text {
+                        visible: false;
+                        text: t.label;
+                        font-family: Theme.text-font;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                    tt := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.current-tab = t.id; }
+                    }
+                }
+            }
+        }
+    }
+}

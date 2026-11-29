@@ -1,0 +1,27 @@
+export component Tray inherits SystemTrayIcon {
+    in property <bool> autostart-on;
+    in property <image> tray-image;
+    icon: tray-image;
+    callback open-notch();
+    callback open-settings();
+    callback open-config();
+    callback toggle-autostart();
+    callback quit();
+    tooltip: "Notchy";
+    title: "Notchy";
+    clicked => { root.open-notch(); }
+    Menu {
+        MenuItem { title: "Open Notchy"; activated => { root.open-notch(); } }
+        MenuItem { title: "Settings"; activated => { root.open-settings(); } }
+        MenuItem { title: "Open config.json"; activated => { root.open-config(); } }
+        MenuSeparator { }
+        MenuItem {
+            title: "Start with Windows";
+            checkable: true;
+            checked: root.autostart-on;
+            activated => { root.toggle-autostart(); }
+        }
+        MenuSeparator { }
+        MenuItem { title: "Quit Notchy"; activated => { root.quit(); } }
+    }
+}

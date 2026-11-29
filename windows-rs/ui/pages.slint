@@ -1,0 +1,621 @@
+import { Theme, Icons } from "theme.slint";
+import { State, Actions } from "state.slint";
+import { Icon, Label, Btn, Slider, Field, Meter, VDivider, Card } from "widgets.slint";
+import { Fmt } from "nook.slint";
+
+export component MusicPage inherits Rectangle {
+    in-out property <bool> show-lyrics;
+    in-out property <bool> show-outputs;
+    preferred-width: show-lyrics ? 380px + 22px + 300px : 380px;
+    preferred-height: max(player.preferred-height, show-lyrics ? 150px : 0px);
+
+    changed show-lyrics => { Actions.lyrics-wanted(self.show-lyrics); }
+
+    player := VerticalLayout {
+        width: 380px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                width: 58px;
+                height: 58px;
+                border-radius: 12px;
+                background: Theme.surface-high;
+                clip: true;
+                if State.media.has-art: Image { width: parent.width; height: parent.height; source: State.media.art; image-fit: cover; }
+                if !State.media.has-art: Icon { glyph: Icons.music; size: 24px; color: Theme.text-tertiary; }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                Label { text: State.media.has ? State.media.title : "Nothing playing"; font-size: 15px; font-weight: 600; }
+                Label {
+                    text: State.media.has ? State.media.artist : "Start Spotify, a browser tab or any player";
+                    font-size: 13px;
+                    color: Theme.text-secondary;
+                }
+            }
+            Btn {
+                glyph: Icons.lyrics;
+                tip: root.show-lyrics ? "Hide lyrics" : "Show lyrics (looks the song up on lrclib.net)";
+                toggled: root.show-lyrics;
+                enabled: State.media.has;
+                clicked => { root.show-lyrics = !root.show-lyrics; }
+            }
+        }
+        if State.media.length > 0: HorizontalLayout {
+            spacing: 10px;
+            Label { text: Fmt.time(State.media-position); font-size: 11px; color: Theme.text-tertiary; }
+            Slider {
+                name: "Seek";
+                value: State.media-position / State.media.length;
+                released(v) => { if State.media.can-seek { Actions.media-seek(v * State.media.length); } }
+            }
+            Label { text: "-" + Fmt.time(State.media.length - State.media-position); font-size: 11px; color: Theme.text-tertiary; }
+        }
+        HorizontalLayout {
+            alignment: space-between;
+            Btn {
+                glyph: Icons.shuffle;
+                tip: "Shuffle";
+                enabled: State.media.has-shuffle;
+                toggled: State.media.shuffle;
+                clicked => { Actions.media-shuffle(!State.media.shuffle); }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Btn { glyph: Icons.previous; glyph-size: 20px; size: 40px; tip: "Previous"; enabled: State.media.has; clicked => { Actions.media-previous(); } }
+                Btn {
+                    glyph: State.media.playing ? Icons.pause : Icons.play;
+                    glyph-size: 24px;
+                    size: 46px;
+                    bg: #ffffff14;
+                    tip: State.media.playing ? "Pause" : "Play";
+                    enabled: State.media.has;
+                    clicked => { Actions.media-toggle(); }
+                }
+                Btn { glyph: Icons.next; glyph-size: 20px; size: 40px; tip: "Next"; enabled: State.media.has; clicked => { Actions.media-next(); } }
+            }
+            Btn { glyph: Icons.speaker; tip: "Audio output"; toggled: root.show-outputs; clicked => { root.show-outputs = !root.show-outputs; } }
+        }
+        if root.show-outputs: VerticalLayout {
+            spacing: 2px;
+            Rectangle { height: 1px; background: #ffffff1a; }
+            Label { text: "Output"; font-size: 11px; font-weight: 600; color: Theme.text-tertiary; }
+            for d in State.outputs: Rectangle {
+                height: 34px;
+                border-radius: 10px;
+                background: dt.has-hover ? #ffffff12 : transparent;
+                accessible-role: button;
+                accessible-label: d.name;
+                accessible-action-default => { Actions.set-output(d.id); }
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 10px;
+                    spacing: 10px;
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 7px;
+                        background: d.current ? Theme.accent : Theme.surface-high;
+                        Icon { glyph: d.glyph; size: 13px; }
+                    }
+                    Label { text: d.name; font-size: 12px; horizontal-stretch: 1; }
+                    if d.current: Icon { glyph: Icons.check; size: 13px; }
+                }
+                dt := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Actions.set-output(d.id); }
+                }
+            }
+        }
+    }
+
+    if root.show-lyrics: Rectangle {
+        x: 380px + 22px;
+        width: 300px;
+        height: root.height;
+        Rectangle { x: -11px; width: 1px; background: #ffffff1a; }
+        if State.lyrics-status != "ready" && State.lyrics-status != "plain": Label {
+            width: parent.width - 20px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            text: State.lyrics-status == "loading" ? "Finding lyrics…"
+                : State.lyrics-status == "missing" ? "No lyrics found for this song."
+                : State.lyrics-status == "error" ? "Couldn't reach lrclib.net. Try again when you're online."
+                : "Lyrics appear here.";
+            color: Theme.text-tertiary;
+        }
+        if State.lyrics-status == "ready": Flickable {
+            interactive: false;
+            content-height: lines.preferred-height;
+            content-y: min(0px, max(self.height - lines.preferred-height, self.height / 2 - 20px - max(0, State.lyrics-index) * 28px));
+            animate content-y { duration: 420ms; easing: ease-out; }
+            lines := VerticalLayout {
+                for line[i] in State.lyrics: Label {
+                    height: 28px;
+                    horizontal-alignment: center;
+                    text: line == "" ? "♪" : line;
+                    color: i == State.lyrics-index ? Theme.text : abs(i - State.lyrics-index) == 1 ? Theme.text-secondary : Theme.text-tertiary;
+                    font-size: i == State.lyrics-index ? 15px : 13px;
+                    font-weight: i == State.lyrics-index ? 700 : 500;
+                    animate color { duration: 260ms; }
+                }
+            }
+        }
+        if State.lyrics-status == "plain": Flickable {
+            content-height: plain.preferred-height;
+            plain := Label {
+                width: parent.width;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                text: State.lyrics-plain;
+                color: Theme.text-secondary;
+                overflow: clip;
+            }
+        }
+    }
+}
+
+export component CalendarPage inherits Rectangle {
+    in-out property <bool> details;
+    in-out property <bool> editing;
+    private property <int> reminder: 2;
+    private property <string> pending-delete;
+    preferred-width: details ? 560px : 240px;
+    preferred-height: details ? 300px : 226px;
+
+    HorizontalLayout {
+        spacing: 20px;
+        VerticalLayout {
+            width: 240px;
+            spacing: 6px;
+            alignment: start;
+            HorizontalLayout {
+                Label { text: State.month-label; color: Theme.red; font-size: 13px; font-weight: 700; horizontal-stretch: 1; }
+                Btn { glyph: Icons.chevron-left; size: 24px; glyph-size: 12px; tip: "Previous month"; clicked => { Actions.calendar-shift(-1); } }
+                Btn { glyph: Icons.chevron-right; size: 24px; glyph-size: 12px; tip: "Next month"; clicked => { Actions.calendar-shift(1); } }
+            }
+            HorizontalLayout {
+                spacing: 2px;
+                for w in State.weekday-labels: Label {
+                    width: 32px;
+                    horizontal-alignment: center;
+                    text: w;
+                    font-size: 10px;
+                    font-weight: 600;
+                    color: Theme.text-secondary;
+                }
+            }
+            Rectangle {
+                height: 6 * 25px;
+                for d[i] in State.days: Rectangle {
+                    x: mod(i, 7) * 34px;
+                    y: floor(i / 7) * 25px;
+                    width: 32px;
+                    height: 24px;
+                    accessible-role: button;
+                    accessible-label: d.day;
+                    accessible-action-default => { root.details = true; root.editing = false; Actions.calendar-select(i); }
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 12px;
+                        background: d.today ? Theme.red : d.selected && root.details ? Theme.surface-high : ct.has-hover ? Theme.surface : transparent;
+                    }
+                    Label {
+                        horizontal-alignment: center;
+                        text: d.day;
+                        font-size: 12px;
+                        font-weight: d.today ? 700 : 500;
+                        color: d.today ? Theme.text : !d.in-month ? #ffffff2e : d.weekend ? Theme.text-secondary : Theme.text;
+                    }
+                    if d.has-events: Rectangle {
+                        y: parent.height - 4px;
+                        width: 3px;
+                        height: 3px;
+                        border-radius: 1.5px;
+                        background: d.selected ? Theme.text : Theme.accent;
+                    }
+                    ct := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.details = true; root.editing = false; Actions.calendar-select(i); }
+                    }
+                }
+            }
+        }
+        if root.details: VDivider { }
+        if root.details: VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                Label { text: State.selected-label; font-size: 14px; font-weight: 700; horizontal-stretch: 1; }
+                Btn {
+                    glyph: root.editing ? Icons.close : Icons.add;
+                    tip: root.editing ? "Cancel" : "Add event";
+                    size: 28px;
+                    clicked => { root.editing = !root.editing; }
+                }
+                Btn { glyph: Icons.chevron-right; tip: "Close day"; size: 28px; clicked => { root.details = false; root.editing = false; } }
+            }
+            if root.editing: VerticalLayout {
+                spacing: 6px;
+                title := Field { placeholder: "Event title"; focused => { Actions.activate-window(); } }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Label { text: "Time"; font-size: 12px; color: Theme.text-secondary; width: 52px; }
+                    time := Field { placeholder: "HH:mm (24-hour)"; focused => { Actions.activate-window(); } }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    Label { text: "Remind"; font-size: 12px; color: Theme.text-secondary; width: 52px; }
+                    for r[i] in ["Off", "At start", "5 min", "15 min", "30 min", "1 h"]: Rectangle {
+                        height: 24px;
+                        border-radius: 7px;
+                        background: root.reminder == i ? Theme.surface-higher : rt.has-hover ? Theme.surface : transparent;
+                        Label { text: r; font-size: 11px; horizontal-alignment: center; }
+                        rt := TouchArea { mouse-cursor: pointer; clicked => { root.reminder = i; } }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Btn {
+                        glyph: Icons.check;
+                        label: "Save event";
+                        bg: Theme.surface-high;
+                        clicked => {
+                            Actions.event-add(title.text-now, time.text-now, root.reminder);
+                        }
+                    }
+                }
+            }
+            if !root.editing: Flickable {
+                content-height: events.preferred-height;
+                events := VerticalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    if State.day-events.length == 0: Label {
+                        text: "No events this day. Use + to add one.";
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                    }
+                    for e in State.day-events: HorizontalLayout {
+                        spacing: 6px;
+                        VerticalLayout {
+                            spacing: 2px;
+                            Label { text: e.title; }
+                            Label { text: e.detail; font-size: 11px; color: Theme.text-secondary; }
+                        }
+                        Btn {
+                            glyph: root.pending-delete == e.id ? Icons.check : Icons.delete;
+                            tip: root.pending-delete == e.id ? "Confirm delete" : "Delete event";
+                            fg: root.pending-delete == e.id ? Theme.red : Theme.text-secondary;
+                            size: 28px;
+                            clicked => {
+                                if root.pending-delete == e.id {
+                                    Actions.event-remove(e.id);
+                                    root.pending-delete = "";
+                                } else {
+                                    root.pending-delete = e.id;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if State.calendar-message != "": Label { text: State.calendar-message; color: Theme.red; font-size: 11px; wrap: word-wrap; }
+        }
+    }
+}
+
+export component TrayPage inherits Rectangle {
+    preferred-width: 500px;
+    preferred-height: 150px;
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Label { text: "Files Tray"; font-weight: 700; }
+            if State.shelf.length > 0: Label { text: State.shelf.length; color: Theme.text-tertiary; font-size: 12px; }
+            Rectangle { horizontal-stretch: 1; }
+            if State.shelf.length > 0: Btn { label: "Clear"; size: 24px; fg: Theme.text-secondary; clicked => { Actions.shelf-clear(); } }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            if State.shelf.length == 0: Rectangle {
+                border-radius: 16px;
+                border-width: 1.5px;
+                border-color: State.file-hover ? Theme.accent : #ffffff2e;
+                background: State.file-hover ? #0a84ff22 : #ffffff05;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Icon { glyph: Icons.tray; size: 24px; color: Theme.text-tertiary; }
+                    Label {
+                        text: "Drop files on the notch to keep them here";
+                        horizontal-alignment: center;
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                    }
+                }
+            }
+            if State.shelf.length > 0: Flickable {
+                content-width: tiles.preferred-width;
+                tiles := HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    for f[i] in State.shelf: Rectangle {
+                        width: 92px;
+                        border-radius: 14px;
+                        background: tt.has-hover ? Theme.surface-high : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.hairline;
+                        accessible-role: button;
+                        accessible-label: "Open " + f.name;
+                        accessible-action-default => { Actions.shelf-open(i); }
+                        animate background { duration: 140ms; }
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 6px;
+                            Rectangle {
+                                width: 48px;
+                                height: 48px;
+                                x: (parent.width - self.width) / 2 - 8px;
+                                border-radius: 10px;
+                                background: Theme.surface-higher;
+                                clip: true;
+                                if f.is-image: Image { width: parent.width; height: parent.height; source: f.thumb; image-fit: cover; }
+                                if !f.is-image: Icon { glyph: f.glyph; size: 22px; color: Theme.text-secondary; }
+                            }
+                            Label {
+                                text: f.name;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                                overflow: elide;
+                                max-height: 30px;
+                            }
+                        }
+                        tt := TouchArea {
+                            mouse-cursor: pointer;
+                            property <bool> dragged;
+                            pointer-event(e) => {
+                                if e.kind == PointerEventKind.down { self.dragged = false; }
+                            }
+                            moved => {
+                                if self.pressed && !self.dragged
+                                    && (abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px) {
+                                    self.dragged = true;
+                                    Actions.shelf-drag(i);
+                                }
+                            }
+                            clicked => { if !self.dragged { Actions.shelf-open(i); } }
+                        }
+                        if tt.has-hover: Btn {
+                            x: parent.width - self.width - 4px;
+                            y: 4px;
+                            glyph: Icons.close;
+                            glyph-size: 10px;
+                            size: 20px;
+                            bg: Theme.surface-higher;
+                            tip: "Remove from tray";
+                            clicked => { Actions.shelf-remove(i); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component NotesPage inherits Rectangle {
+    out property <bool> typing: task.has-focus || note.has-focus;
+    private property <int> open-count: 0;
+    preferred-width: 720px;
+    preferred-height: 176px;
+    HorizontalLayout {
+        spacing: 18px;
+        VerticalLayout {
+            width: 330px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Label { text: "To-dos"; font-size: 14px; font-weight: 600; horizontal-stretch: 1; }
+                Btn { label: "Clear done"; size: 24px; fg: Theme.text-secondary; clicked => { Actions.todo-clear-done(); } }
+            }
+            Flickable {
+                vertical-stretch: 1;
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    alignment: start;
+                    spacing: 2px;
+                    if State.todos.length == 0: Label { text: "Nothing to do"; color: Theme.text-tertiary; font-size: 12px; }
+                    for t[i] in State.todos: Rectangle {
+                        height: 28px;
+                        border-radius: 8px;
+                        background: rowt.has-hover ? Theme.surface : transparent;
+                        rowt := TouchArea { }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            padding-left: 2px;
+                            Btn {
+                                glyph: t.done ? Icons.check : Icons.checkbox;
+                                fg: t.done ? Theme.green : Theme.text-secondary;
+                                size: 24px;
+                                glyph-size: 14px;
+                                tip: t.done ? "Mark as not done" : "Mark as done";
+                                clicked => { Actions.todo-toggle(i); }
+                            }
+                            Label {
+                                text: t.content;
+                                color: t.done ? Theme.text-tertiary : Theme.text;
+                                horizontal-stretch: 1;
+                            }
+                            if rowt.has-hover: Btn {
+                                glyph: Icons.close;
+                                glyph-size: 10px;
+                                size: 24px;
+                                fg: Theme.text-secondary;
+                                tip: "Delete";
+                                clicked => { Actions.todo-remove(i); }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                height: 32px;
+                border-radius: 10px;
+                background: Theme.surface;
+                border-width: task.has-focus ? 1px : 0;
+                border-color: Theme.orange;
+                Icon { x: 10px; width: 14px; glyph: Icons.add; size: 12px; color: Theme.text-secondary; }
+                HorizontalLayout {
+                    padding-left: 32px;
+                    padding-right: 12px;
+                    task := TextInput {
+                        font-family: Theme.text-font;
+                        font-size: 13px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accessible-label: "New task";
+                        accepted => {
+                            Actions.todo-add(self.text);
+                            self.text = "";
+                        }
+                        changed has-focus => { if self.has-focus { Actions.activate-window(); } }
+                    }
+                }
+                if task.text == "": Label {
+                    x: 32px;
+                    text: "Add a task and press Enter";
+                    color: Theme.text-tertiary;
+                }
+            }
+        }
+        VDivider { }
+        VerticalLayout {
+            spacing: 8px;
+            Label { text: "Note"; font-size: 14px; font-weight: 600; }
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: 12px;
+                background: Theme.surface;
+                VerticalLayout {
+                    padding: 10px;
+                    note := TextInput {
+                        text: State.note;
+                        font-family: Theme.text-font;
+                        font-size: 13px;
+                        color: Theme.text;
+                        selection-background-color: Theme.accent;
+                        single-line: false;
+                        wrap: word-wrap;
+                        accessible-label: "Note";
+                        edited => { Actions.note-edited(self.text); }
+                        changed has-focus => { if self.has-focus { Actions.activate-window(); } }
+                    }
+                }
+                if note.text == "": Label {
+                    x: 10px;
+                    y: 10px;
+                    height: 18px;
+                    text: "Jot something down…";
+                    color: Theme.text-tertiary;
+                }
+            }
+        }
+    }
+}
+
+export component TimerPage inherits Rectangle {
+    preferred-width: 340px;
+    preferred-height: 150px;
+    private property <color> tint: State.timer-on-break ? Theme.green : Theme.orange;
+    HorizontalLayout {
+        spacing: 22px;
+        Rectangle {
+            width: 130px;
+            height: 130px;
+            y: (parent.height - self.height) / 2;
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                stroke: #ffffff1f;
+                stroke-width: 6px;
+                MoveTo { x: 50; y: 4; }
+                ArcTo { x: 50; y: 96; radius-x: 46; radius-y: 46; sweep: true; }
+                ArcTo { x: 50; y: 4; radius-x: 46; radius-y: 46; sweep: true; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Label {
+                    text: Fmt.time(State.timer-left);
+                    font-size: 30px;
+                    font-weight: 500;
+                    color: root.tint;
+                    horizontal-alignment: center;
+                }
+                Label {
+                    text: State.timer-on-break ? "Break" : "Focus";
+                    font-size: 12px;
+                    color: Theme.text-secondary;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            Meter { level: 1 - State.timer-left / max(1, State.timer-lap); fill: root.tint; }
+            HorizontalLayout {
+                spacing: 4px;
+                Btn {
+                    glyph: Icons.remove;
+                    size: 26px;
+                    glyph-size: 12px;
+                    tip: "5 minutes shorter";
+                    enabled: !State.timer-running && State.timer-focus-minutes > 5;
+                    clicked => { Actions.set-int("timer.focus", (State.timer-focus-minutes - 5) * 60); }
+                }
+                Label {
+                    text: State.timer-focus-minutes + " min focus";
+                    font-size: 12px;
+                    color: Theme.text-secondary;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Btn {
+                    glyph: Icons.add;
+                    size: 26px;
+                    glyph-size: 12px;
+                    tip: "5 minutes longer";
+                    enabled: !State.timer-running && State.timer-focus-minutes < 180;
+                    clicked => { Actions.set-int("timer.focus", (State.timer-focus-minutes + 5) * 60); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Btn {
+                    glyph: State.timer-running ? Icons.pause : Icons.play;
+                    label: State.timer-running ? "Pause" : State.timer-left < State.timer-lap ? "Resume" : "Start";
+                    fg: Theme.orange;
+                    bg: Theme.orange-soft;
+                    hover-bg: #ff9f0a47;
+                    clicked => { Actions.timer-toggle(); }
+                }
+                Btn {
+                    glyph: Icons.refresh;
+                    fg: Theme.orange;
+                    bg: Theme.orange-soft;
+                    hover-bg: #ff9f0a47;
+                    tip: "Reset timer";
+                    clicked => { Actions.timer-reset(); }
+                }
+            }
+        }
+    }
+}

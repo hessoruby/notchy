@@ -1,0 +1,91 @@
+[package]
+name = "notchy"
+version = "0.2.0"
+edition = "2024"
+description = "A floating dynamic island for Windows"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/hessoruby/notchy"
+publish = false
+
+[dependencies]
+# UI: winit backend + OpenGL (femtovg) renderer. Skia is avoided: it needs clang and a
+# prebuilt binary download at build time and adds ~10 MB.
+slint = { version = "1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "accessibility",
+    "backend-winit",
+    "renderer-femtovg",
+    "unstable-winit-030",
+    "raw-window-handle-06",
+    "system-tray",
+] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+log = "0.4.35"
+# Decoding + downscaling photos, cover art and the wallpaper before they reach the UI
+# (Slint would otherwise keep full-size bitmaps in memory: a 12 MP photo is ~48 MB).
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std", "serde"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Media_Control",
+    "Storage_Streams",
+    "Devices_Radios",
+    "Web_Http",
+    "Web_Http_Headers",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_Rpc",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_System_Wmi",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# The #[implement]/#[interface] macros expand to `windows_core::…` paths.
+windows-core = "0.62.2"
+
+[build-dependencies]
+slint-build = "1.19.1"
+
+[features]
+# Dev only: render the UI to PNGs with `cargo run --example shot --features shot`.
+shot = ["slint/renderer-software", "slint/software-renderer-systemfonts"]
+
+[[example]]
+name = "shot"
+required-features = ["shot"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+# The panic hook still runs before the abort, so the reserved AppBar space is released.
+panic = "abort"
+strip = true

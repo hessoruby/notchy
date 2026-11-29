@@ -1,0 +1,269 @@
+import { Theme, Icons } from "theme.slint";
+import { State, Actions } from "state.slint";
+import { Icon, Label, Btn, Slider, Meter, VDivider } from "widgets.slint";
+
+export global Fmt {
+    public pure function time(seconds: float) -> string {
+        let s = max(0, floor(seconds));
+        let m = floor(s / 60);
+        let r = mod(s, 60);
+        return m + ":" + (r < 10 ? "0" : "") + r;
+    }
+}
+
+component MediaCard inherits HorizontalLayout {
+    width: 262px;
+    spacing: 14px;
+    alignment: start;
+    Rectangle {
+        width: 96px;
+        height: 96px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 14px;
+        background: Theme.surface-high;
+        clip: true;
+        if State.media.has-art: Image {
+            width: parent.width;
+            height: parent.height;
+            source: State.media.art;
+            image-fit: cover;
+        }
+        if !State.media.has-art: Icon {
+            glyph: Icons.music;
+            size: 32px;
+            color: Theme.text-tertiary;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        Label {
+            text: State.media.has ? State.media.title : "Nothing playing";
+            font-weight: 600;
+        }
+        Label {
+            text: State.media.has ? State.media.artist : "Play something to see it here";
+            color: Theme.text-secondary;
+            font-size: 12px;
+        }
+        HorizontalLayout {
+            padding-top: 6px;
+            spacing: 4px;
+            alignment: start;
+            Btn { glyph: Icons.previous; tip: "Previous"; enabled: State.media.has; clicked => { Actions.media-previous(); } }
+            Btn {
+                glyph: State.media.playing ? Icons.pause : Icons.play;
+                tip: State.media.playing ? "Pause" : "Play";
+                glyph-size: 20px;
+                size: 36px;
+                enabled: State.media.has;
+                clicked => { Actions.media-toggle(); }
+            }
+            Btn { glyph: Icons.next; tip: "Next"; enabled: State.media.has; clicked => { Actions.media-next(); } }
+        }
+        if State.media.length > 0: HorizontalLayout {
+            spacing: 8px;
+            Label { text: Fmt.time(State.media-position); font-size: 10px; color: Theme.text-tertiary; }
+            Meter {
+                y: (parent.height - self.height) / 2;
+                width: 56px;
+                level: State.media-position / State.media.length;
+                fill: Theme.text;
+            }
+            Label { text: "-" + Fmt.time(State.media.length - State.media-position); font-size: 10px; color: Theme.text-tertiary; }
+        }
+    }
+}
+
+component RoundToggle inherits Rectangle {
+    in property <string> glyph;
+    in property <string> tip;
+    in property <bool> on;
+    in property <color> on-color: Theme.accent;
+    callback clicked();
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    background: on ? on-color : touch.has-hover ? Theme.surface-higher : Theme.surface-high;
+    animate background { duration: 140ms; }
+    accessible-role: switch;
+    accessible-label: tip;
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-action-default => { clicked(); }
+    Icon { glyph: root.glyph; size: 16px; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ControlsCard inherits VerticalLayout {
+    width: 210px;
+    alignment: center;
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 10px;
+        Btn {
+            glyph: State.muted ? Icons.mute : State.volume < 0.34 ? Icons.volume1 : State.volume < 0.67 ? Icons.volume2 : Icons.volume3;
+            tip: State.muted ? "Unmute" : "Mute";
+            size: 26px;
+            enabled: State.volume-available;
+            clicked => { Actions.toggle-mute(); }
+        }
+        Slider {
+            name: "Volume";
+            value: State.muted ? 0 : State.volume;
+            moved(v) => { Actions.set-volume(v); }
+            released(v) => { Actions.set-volume(v); }
+        }
+    }
+    if State.brightness-available: HorizontalLayout {
+        spacing: 10px;
+        Icon { width: 26px; glyph: Icons.brightness; size: 16px; color: Theme.text-secondary; }
+        Slider {
+            name: "Brightness";
+            value: State.brightness;
+            fill: Theme.yellow;
+            released(v) => { Actions.set-brightness(v); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        if State.mic-available: RoundToggle {
+            glyph: State.mic-muted ? Icons.mic-off : Icons.mic;
+            tip: State.mic-muted ? "Unmute microphone" : "Mute microphone";
+            on: State.mic-muted;
+            on-color: Theme.red;
+            clicked => { Actions.toggle-mic(); }
+        }
+        if State.wifi-available: RoundToggle {
+            glyph: Icons.wifi;
+            tip: "Wi-Fi";
+            on: State.wifi-on;
+            clicked => { Actions.toggle-wifi(); }
+        }
+        if State.bt-available: RoundToggle {
+            glyph: Icons.bluetooth;
+            tip: "Bluetooth";
+            on: State.bt-on;
+            clicked => { Actions.toggle-bluetooth(); }
+        }
+    }
+}
+
+component PhotoCard inherits Rectangle {
+    width: 104px;
+    border-radius: 18px;
+    background: Theme.surface;
+    clip: true;
+    accessible-role: button;
+    accessible-label: State.photo-source == "github" ? "GitHub profile " + State.photo-title : "Photo";
+    accessible-action-default => { Actions.photo-clicked(); }
+    if State.has-photo: Image {
+        width: parent.width;
+        height: parent.height;
+        source: State.photo;
+        image-fit: cover;
+    }
+    if !State.has-photo && State.photo-title == "": VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        Icon { glyph: State.photo-source == "github" ? Icons.person : Icons.photo; size: 26px; color: Theme.text-tertiary; }
+        Label {
+            text: State.photo-source == "github" ? "Set a GitHub user" : "Pick a photo";
+            font-size: 11px;
+            color: Theme.text-tertiary;
+            horizontal-alignment: center;
+        }
+    }
+    if !State.has-photo && State.photo-title != "": Icon { y: 22px; height: 40px; glyph: Icons.person; size: 28px; color: Theme.text-tertiary; }
+    if State.photo-source == "github" && State.photo-title != "": Rectangle {
+        y: parent.height - self.height;
+        height: 40px;
+        background: @linear-gradient(180deg, #00000000 0%, #000000d0 100%);
+        VerticalLayout {
+            padding: 6px;
+            padding-top: 4px;
+            alignment: end;
+            Label { text: State.photo-title; font-size: 11px; font-weight: 600; horizontal-alignment: center; }
+            Label { text: State.photo-subtitle; font-size: 9px; color: Theme.text-secondary; horizontal-alignment: center; }
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Actions.photo-clicked(); }
+    }
+}
+
+component StatRow inherits VerticalLayout {
+    in property <string> glyph;
+    in property <string> label;
+    in property <float> level;
+    in property <color> fill;
+    spacing: 5px;
+    HorizontalLayout {
+        spacing: 6px;
+        Icon { glyph: root.glyph; size: 12px; color: Theme.text-secondary; }
+        Label { text: root.label; font-size: 12px; color: Theme.text-secondary; horizontal-stretch: 1; }
+        Label { text: round(clamp(root.level, 0, 1) * 100) + "%"; font-size: 12px; font-weight: 600; }
+    }
+    Meter { level: root.level; fill: root.fill; }
+}
+
+component StatsCard inherits VerticalLayout {
+    width: 150px;
+    alignment: center;
+    spacing: 12px;
+    StatRow { glyph: Icons.cpu; label: "CPU"; level: State.cpu; fill: State.cpu > 0.85 ? Theme.red : Theme.green; }
+    StatRow { glyph: Icons.memory; label: "Memory"; level: State.memory; fill: State.memory > 0.9 ? Theme.red : Theme.accent; }
+    if State.battery-available: StatRow {
+        glyph: State.charging ? Icons.charging : Icons.battery;
+        label: State.charging ? "Charging" : "Battery";
+        level: State.battery;
+        fill: State.charging ? Theme.green : State.battery * 100 <= State.battery-low ? Theme.red : Theme.yellow;
+    }
+}
+
+component LauncherCard inherits Rectangle {
+    private property <int> columns: State.links.length > 4 ? 4 : max(1, State.links.length);
+    private property <int> rows: State.links.length > 4 ? 2 : 1;
+    width: columns * 44px + (columns - 1) * 8px;
+    for link[i] in State.links: Rectangle {
+        x: mod(i, root.columns) * 52px;
+        y: (root.height - (root.rows * 44px + (root.rows - 1) * 8px)) / 2 + floor(i / root.columns) * 52px;
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: touch.pressed ? Theme.surface-higher : touch.has-hover ? Theme.surface-high : Theme.surface;
+        border-width: 1px;
+        border-color: Theme.hairline;
+        accessible-role: button;
+        accessible-label: link.name;
+        accessible-action-default => { Actions.launch(i); }
+        Icon { glyph: link.glyph; size: 18px; }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Actions.launch(i); }
+        }
+    }
+}
+
+export component NookPage inherits Rectangle {
+    preferred-height: 120px;
+    height: 120px;
+    preferred-width: row.preferred-width;
+    row := HorizontalLayout {
+        spacing: 18px;
+        for card[i] in State.nook-cards: HorizontalLayout {
+            spacing: 18px;
+            if i > 0: VDivider { }
+            if card == "media": MediaCard { }
+            if card == "controls": ControlsCard { }
+            if card == "photo": PhotoCard { }
+            if card == "stats": StatsCard { }
+            if card == "launcher" && State.links.length > 0: LauncherCard { }
+        }
+    }
+}
