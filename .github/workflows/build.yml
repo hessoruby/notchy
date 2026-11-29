@@ -15,11 +15,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          python-version: "3.12"
-      - run: pip install -r windows/requirements.txt pytest
-      - run: python -m pytest -q windows/tests
+          workspaces: windows-rs
+      - name: System libraries for the Linux dev build of the UI
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libwayland-dev
+      - name: Unit tests
+        working-directory: windows-rs
+        run: cargo test --locked
       - name: Shell scripts parse
         run: bash -n install.sh scripts/notch-run scripts/clip-to-tray.sh
 
@@ -28,27 +32,30 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          python-version: "3.12"
-      - name: Install dependencies
-        run: pip install -r windows/requirements.txt pyinstaller
-      - name: Bundle the Material Symbols font (Apache-2.0)
+          workspaces: windows-rs
+      - name: Tests (Windows code paths)
+        working-directory: windows-rs
+        run: cargo test --locked
+      - name: Build Notchy.exe
+        working-directory: windows-rs
+        run: cargo build --release --locked
+      - name: Build the installer
         shell: pwsh
         run: |
-          $url = "https://github.com/google/material-design-icons/raw/master/variablefont/MaterialSymbolsRounded%5BFILL,GRAD,opsz,wght%5D.ttf"
-          Invoke-WebRequest -Uri $url -OutFile "windows/notchy/fonts/MaterialSymbolsRounded.ttf"
-      - name: Build Notchy.exe
-        working-directory: windows
-        run: >
-          pyinstaller --noconfirm --onefile --windowed --name Notchy
-          --add-data "notchy/qml;notchy/qml"
-          --add-data "notchy/fonts;notchy/fonts"
-          run_notchy.py
+          $version = (Select-String -Path windows-rs/Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" "/DExeDir=..\target\release" windows-rs\installer\notchy.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item windows-rs\target\release\notchy.exe dist\Notchy.exe
+          Copy-Item windows-rs\installer\Output\Notchy-Setup-$version.exe dist\
       - uses: actions/upload-artifact@v4
         with:
           name: Notchy-windows
-          path: windows/dist/Notchy.exe
+          path: dist/*
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -61,7 +68,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Notchy-windows
+          path: dist
       - uses: softprops/action-gh-release@v2
         with:
-          files: Notchy.exe
+          files: dist/*
           body_path: docs/releases/${{ github.ref_name }}.md
