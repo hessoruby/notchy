@@ -1,0 +1,398 @@
+import { Theme, Icons } from "theme.slint";
+import { State, Actions } from "state.slint";
+import { Icon, Label, Btn, Toggle, Field, VDivider } from "widgets.slint";
+
+component OptionLabel inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint;
+    horizontal-stretch: 1;
+    min-width: 120px;
+    alignment: center;
+    Label { text: root.label; }
+    if root.hint != "": Label { text: root.hint; font-size: 11px; color: Theme.text-tertiary; wrap: word-wrap; overflow: clip; }
+}
+
+component ToggleRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    spacing: 10px;
+    OptionLabel { label: root.label; hint: root.hint; opacity: root.enabled ? 1 : 0.45; }
+    Toggle {
+        y: (parent.height - self.height) / 2;
+        name: root.label;
+        checked: root.checked;
+        enabled: root.enabled;
+        toggled => { root.toggled(!root.checked); }
+    }
+}
+
+component NumberRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <int> value;
+    in property <int> min-value: 0;
+    in property <int> max-value: 100;
+    in property <int> step: 1;
+    in property <string> suffix;
+    in property <bool> enabled: true;
+    callback edited(int);
+    spacing: 6px;
+    opacity: enabled ? 1 : 0.45;
+    OptionLabel { label: root.label; hint: root.hint; }
+    Btn {
+        glyph: Icons.remove;
+        glyph-size: 11px;
+        size: 26px;
+        bg: Theme.surface;
+        tip: "Less";
+        enabled: root.enabled && root.value > root.min-value;
+        clicked => { root.edited(max(root.min-value, root.value - root.step)); }
+    }
+    Rectangle {
+        width: 66px;
+        height: 26px;
+        border-radius: 8px;
+        background: Theme.surface;
+        Label { text: root.suffix == "" ? root.value : root.value + " " + root.suffix; font-size: 12px; font-weight: 600; horizontal-alignment: center; }
+        TouchArea {
+            scroll-event(e) => {
+                if root.enabled {
+                    root.edited(clamp(root.value + (e.delta-y > 0 ? root.step : -root.step), root.min-value, root.max-value));
+                }
+                accept
+            }
+        }
+    }
+    Btn {
+        glyph: Icons.add;
+        glyph-size: 11px;
+        size: 26px;
+        bg: Theme.surface;
+        tip: "More";
+        enabled: root.enabled && root.value < root.max-value;
+        clicked => { root.edited(min(root.max-value, root.value + root.step)); }
+    }
+}
+
+component TextRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <string> text;
+    in property <string> placeholder;
+    callback committed(string);
+    spacing: 10px;
+    OptionLabel { label: root.label; hint: root.hint; width: 190px; horizontal-stretch: 0; }
+    Field {
+        y: (parent.height - self.height) / 2;
+        horizontal-stretch: 1;
+        text: root.text;
+        placeholder: root.placeholder;
+        committed(v) => { root.committed(v); }
+        focused => { Actions.activate-window(); }
+    }
+}
+
+component Choices inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <[string]> values;
+    in property <[string]> labels;
+    in property <string> current;
+    callback picked(string);
+    spacing: 10px;
+    OptionLabel { label: root.label; hint: root.hint; }
+    Rectangle {
+        height: 28px;
+        border-radius: 9px;
+        background: Theme.surface;
+        HorizontalLayout {
+            padding: 2px;
+            spacing: 2px;
+            for v[i] in root.values: Rectangle {
+                border-radius: 7px;
+                background: root.current == v ? Theme.surface-higher : transparent;
+                accessible-role: button;
+                accessible-label: root.labels[i];
+                accessible-action-default => { root.picked(v); }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Label {
+                        text: root.labels[i];
+                        font-size: 12px;
+                        font-weight: root.current == v ? 600 : 400;
+                        color: root.current == v ? Theme.text : Theme.text-secondary;
+                    }
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.picked(v); } }
+            }
+        }
+    }
+}
+
+component Hint inherits Label {
+    font-size: 11px;
+    color: Theme.text-tertiary;
+    wrap: word-wrap;
+    overflow: clip;
+}
+
+component SubHeading inherits Label {
+    font-size: 12px;
+    font-weight: 600;
+    color: Theme.text-secondary;
+}
+
+export component SettingsPage inherits Rectangle {
+    in-out property <string> section: "position";
+    preferred-width: 720px;
+    preferred-height: 270px;
+
+    HorizontalLayout {
+        spacing: 16px;
+        VerticalLayout {
+            width: 132px;
+            spacing: 1px;
+            alignment: start;
+            for s in [
+                { id: "position", glyph: "\u{E7C2}", label: "Position" },
+                { id: "look", glyph: "\u{E790}", label: "Look" },
+                { id: "behavior", glyph: "\u{E7C9}", label: "Behavior" },
+                { id: "nook", glyph: Icons.home, label: "Nook" },
+                { id: "tabs", glyph: Icons.apps, label: "Tabs" },
+                { id: "shortcuts", glyph: Icons.link, label: "Shortcuts" },
+                { id: "photo", glyph: Icons.photo, label: "Photo" },
+                { id: "system", glyph: Icons.settings, label: "System" },
+            ]: Rectangle {
+                height: 27px;
+                border-radius: 9px;
+                background: root.section == s.id ? Theme.surface-higher : st.has-hover ? Theme.surface : transparent;
+                accessible-role: tab;
+                accessible-label: s.label;
+                accessible-action-default => { root.section = s.id; }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    spacing: 8px;
+                    Icon { glyph: s.glyph; size: 13px; color: root.section == s.id ? Theme.text : Theme.text-secondary; }
+                    Label {
+                        text: s.label;
+                        font-size: 12px;
+                        font-weight: root.section == s.id ? 600 : 400;
+                        color: root.section == s.id ? Theme.text : Theme.text-secondary;
+                    }
+                }
+                st := TouchArea { mouse-cursor: pointer; clicked => { root.section = s.id; } }
+            }
+        }
+        VDivider { }
+        Flickable {
+            content-height: content.preferred-height;
+            content := VerticalLayout {
+                spacing: 6px;
+                alignment: start;
+                padding-right: 8px;
+
+                if root.section == "position": VerticalLayout {
+                    spacing: 6px;
+                    Choices {
+                        label: "Side";
+                        hint: "Where the notch sits along the top edge";
+                        values: ["left", "center", "right"];
+                        labels: ["Left", "Centre", "Right"];
+                        current: State.anchor;
+                        picked(v) => { Actions.set-option("position.anchor", v); }
+                    }
+                    ToggleRow {
+                        label: "Tucked away";
+                        hint: "Drag the notch up to tuck it, down to bring it back, sideways to move it";
+                        checked: State.tucked;
+                        toggled(v) => { Actions.set-bool("position.tucked", v); }
+                    }
+                    NumberRow { label: "Gap from top"; value: State.offset-y-value; max-value: 200; suffix: "px"; edited(v) => { Actions.set-int("position.offsetY", v); } }
+                    NumberRow {
+                        label: "Gap from side";
+                        hint: "Used with Left or Right";
+                        enabled: State.anchor != "center";
+                        value: State.margin-x-value;
+                        max-value: 600;
+                        step: 4;
+                        suffix: "px";
+                        edited(v) => { Actions.set-int("position.marginX", v); }
+                    }
+                    TextRow {
+                        label: "Monitors";
+                        hint: "Empty = every monitor. This one: " + State.this-screen;
+                        text: State.screens-value;
+                        placeholder: "every monitor";
+                        committed(v) => { Actions.set-option("position.screens", v); }
+                    }
+                }
+
+                if root.section == "look": VerticalLayout {
+                    spacing: 6px;
+                    NumberRow { label: "Notch height"; value: State.pill-height-value; min-value: 24; max-value: 56; suffix: "px"; edited(v) => { Actions.set-int("appearance.pillHeight", v); } }
+                    NumberRow { label: "Idle width"; value: State.idle-width-value; min-value: 60; max-value: 600; step: 4; suffix: "px"; edited(v) => { Actions.set-int("appearance.idleWidth", v); } }
+                    NumberRow { label: "Notch corners"; hint: "Half the height = a full capsule"; value: State.pill-radius-value; max-value: 28; suffix: "px"; edited(v) => { Actions.set-int("appearance.pillRadius", v); } }
+                    NumberRow { label: "Panel corners"; value: State.expanded-radius-value; max-value: 48; suffix: "px"; edited(v) => { Actions.set-int("appearance.expandedRadius", v); } }
+                    TextRow { label: "Notch colour"; text: State.background-value; placeholder: "#000000"; committed(v) => { Actions.set-option("appearance.background", v); } }
+                    ToggleRow { label: "Activity line"; hint: "Thin progress strip under the closed notch"; checked: State.activity-line; toggled(v) => { Actions.set-bool("appearance.activityLine", v); } }
+                    ToggleRow { label: "Glass panel"; hint: "Your wallpaper glows through the open panel"; checked: State.glass-on; toggled(v) => { Actions.set-bool("appearance.glass", v); } }
+                    TextRow { label: "Wallpaper"; hint: "Empty = your Windows wallpaper"; text: State.wallpaper-value; placeholder: "C:\\Users\\you\\Pictures\\wall.jpg"; committed(v) => { Actions.set-option("appearance.wallpaperPath", v); } }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        OptionLabel { label: "Accent"; }
+                        for c in [
+                            { hex: "#0a84ff", color: #0a84ff }, { hex: "#30d158", color: #30d158 }, { hex: "#ff9f0a", color: #ff9f0a },
+                            { hex: "#ff453a", color: #ff453a }, { hex: "#bf5af2", color: #bf5af2 }, { hex: "#64d2ff", color: #64d2ff },
+                        ]: Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 10px;
+                            background: c.color;
+                            border-width: State.accent-value == c.hex ? 2px : 0;
+                            border-color: white;
+                            accessible-role: button;
+                            accessible-label: "Accent " + c.hex;
+                            accessible-action-default => { Actions.set-option("appearance.accent", c.hex); }
+                            TouchArea { mouse-cursor: pointer; clicked => { Actions.set-option("appearance.accent", c.hex); } }
+                        }
+                    }
+                    TextRow { label: "Custom accent"; text: State.accent-value; placeholder: "#0a84ff"; committed(v) => { Actions.set-option("appearance.accent", v); } }
+                    TextRow { label: "Font"; hint: "Empty = Segoe UI"; text: State.font-value; placeholder: "Segoe UI Variable Text"; committed(v) => { Actions.set-option("appearance.fontFamily", v); } }
+                }
+
+                if root.section == "behavior": VerticalLayout {
+                    spacing: 6px;
+                    ToggleRow { label: "Open on hover"; hint: "Off: click to open"; checked: State.open-on-hover; toggled(v) => { Actions.set-bool("behavior.openOnHover", v); } }
+                    NumberRow { label: "Hover delay"; enabled: State.open-on-hover; value: State.hover-delay-value; max-value: 1500; step: 20; suffix: "ms"; edited(v) => { Actions.set-int("behavior.hoverOpenDelay", v); } }
+                    NumberRow { label: "Close delay"; value: State.close-delay-value; max-value: 3000; step: 20; suffix: "ms"; edited(v) => { Actions.set-int("behavior.closeDelay", v); } }
+                    ToggleRow { label: "Gestures"; hint: "Scroll down on the notch to open, sideways to change track"; checked: State.gestures; toggled(v) => { Actions.set-bool("behavior.gestures", v); } }
+                    ToggleRow { label: "Hide in fullscreen"; hint: "Games, videos and presentations cover the notch"; checked: State.hide-fullscreen; toggled(v) => { Actions.set-bool("behavior.hideInFullscreen", v); } }
+                    SubHeading { text: "Closed notch shows"; }
+                    ToggleRow { label: "Now playing"; checked: State.act-media; toggled(v) => { Actions.set-bool("activities.media", v); } }
+                    ToggleRow { label: "Volume and brightness pop-ups"; checked: State.act-volume; toggled(v) => { Actions.set-bool("activities.volume", v); Actions.set-bool("activities.brightness", v); } }
+                    ToggleRow { label: "Charger plugged in"; checked: State.act-charging; toggled(v) => { Actions.set-bool("activities.charging", v); } }
+                    ToggleRow { label: "Low battery"; checked: State.act-battery; toggled(v) => { Actions.set-bool("activities.battery", v); } }
+                    ToggleRow { label: "Calendar reminders"; checked: State.act-calendar; toggled(v) => { Actions.set-bool("activities.calendar", v); } }
+                    NumberRow { label: "Low battery at"; value: State.battery-low; min-value: 5; max-value: 50; suffix: "%"; edited(v) => { Actions.set-int("battery.low", max(v, State.battery-critical)); } }
+                    NumberRow { label: "Critical at"; value: State.battery-critical; min-value: 1; max-value: 30; suffix: "%"; edited(v) => { Actions.set-int("battery.critical", min(v, State.battery-low)); } }
+                    SubHeading { text: "Focus timer"; }
+                    NumberRow { label: "Focus"; value: State.timer-focus-minutes; min-value: 1; max-value: 180; suffix: "min"; edited(v) => { Actions.set-int("timer.focus", v * 60); } }
+                    NumberRow { label: "Short break"; value: State.break-minutes; min-value: 1; max-value: 60; suffix: "min"; edited(v) => { Actions.set-int("timer.breakTime", v * 60); } }
+                    NumberRow { label: "Long break"; value: State.long-break-minutes; min-value: 1; max-value: 120; suffix: "min"; edited(v) => { Actions.set-int("timer.longBreak", v * 60); } }
+                    NumberRow { label: "Laps before long break"; value: State.cycles; min-value: 1; max-value: 12; edited(v) => { Actions.set-int("timer.cyclesBeforeLongBreak", v); } }
+                }
+
+                if root.section == "nook": VerticalLayout {
+                    spacing: 4px;
+                    Hint { text: "The cards on the Nook tab and their order."; }
+                    for c in State.all-cards: HorizontalLayout {
+                        spacing: 8px;
+                        property <int> pos: c.pos;
+                        Label { text: c.label; color: pos >= 0 ? Theme.text : Theme.text-tertiary; horizontal-stretch: 1; }
+                        if pos >= 0: Btn { glyph: Icons.up; glyph-size: 11px; size: 26px; tip: "Move earlier"; enabled: pos > 0; clicked => { Actions.move-card(c.value, -1); } }
+                        if pos >= 0: Btn { glyph: Icons.down; glyph-size: 11px; size: 26px; tip: "Move later"; enabled: pos < State.nook-cards.length - 1; clicked => { Actions.move-card(c.value, 1); } }
+                        Toggle {
+                            y: (parent.height - self.height) / 2;
+                            name: "Show " + c.label;
+                            checked: pos >= 0;
+                            enabled: !(pos >= 0 && State.nook-cards.length == 1);
+                            toggled => { Actions.toggle-card(c.value); }
+                        }
+                    }
+                }
+
+                if root.section == "tabs": VerticalLayout {
+                    spacing: 4px;
+                    Hint { text: "Pick the tabs and their order. The last one can't be hidden."; }
+                    for t in State.all-tabs: HorizontalLayout {
+                        spacing: 8px;
+                        property <int> pos: t.pos;
+                        Label { text: t.label; color: pos >= 0 ? Theme.text : Theme.text-tertiary; horizontal-stretch: 1; }
+                        if pos >= 0: Btn { glyph: Icons.up; glyph-size: 11px; size: 26px; tip: "Move earlier"; enabled: pos > 0; clicked => { Actions.move-tab(t.value, -1); } }
+                        if pos >= 0: Btn { glyph: Icons.down; glyph-size: 11px; size: 26px; tip: "Move later"; enabled: pos < State.tabs.length - 1; clicked => { Actions.move-tab(t.value, 1); } }
+                        Toggle {
+                            y: (parent.height - self.height) / 2;
+                            name: "Show " + t.label;
+                            checked: pos >= 0;
+                            enabled: !(pos >= 0 && State.tabs.length == 1);
+                            toggled => { Actions.toggle-tab(t.value); }
+                        }
+                    }
+                }
+
+                if root.section == "shortcuts": VerticalLayout {
+                    spacing: 6px;
+                    Hint { text: "Up to eight buttons on the Nook launcher. A link (https://…, ms-settings:) opens with Windows; anything else runs as a command. Icons: folder, terminal, mail, code, music, photo, game, star… or U+E8B7."; }
+                    for name[i] in State.link-names: HorizontalLayout {
+                        spacing: 6px;
+                        Icon { width: 22px; glyph: State.links[i].glyph; size: 15px; }
+                        Field { width: 90px; text: name; placeholder: "Name"; committed(v) => { Actions.set-link(i, "name", v); } focused => { Actions.activate-window(); } }
+                        Field { width: 90px; text: State.link-icons[i]; placeholder: "Icon"; committed(v) => { Actions.set-link(i, "icon", v); } focused => { Actions.activate-window(); } }
+                        Field { horizontal-stretch: 1; text: State.link-targets[i]; placeholder: "https://… or a command"; committed(v) => { Actions.set-link(i, "target", v); } focused => { Actions.activate-window(); } }
+                        Btn { glyph: Icons.play; glyph-size: 12px; size: 26px; tip: "Try it"; clicked => { Actions.launch(i); } }
+                        Btn { glyph: Icons.delete; glyph-size: 12px; size: 26px; fg: Theme.red; tip: "Remove"; clicked => { Actions.remove-link(i); } }
+                    }
+                    if State.link-names.length < 8: HorizontalLayout {
+                        alignment: start;
+                        Btn { glyph: Icons.add; glyph-size: 12px; label: "Add shortcut"; size: 28px; bg: Theme.surface; clicked => { Actions.add-link(); } }
+                    }
+                }
+
+                if root.section == "photo": VerticalLayout {
+                    spacing: 6px;
+                    Choices {
+                        label: "Show";
+                        values: ["local", "github"];
+                        labels: ["My photo", "GitHub profile"];
+                        current: State.photo-source;
+                        picked(v) => { Actions.set-option("photo.source", v); }
+                    }
+                    if State.photo-source == "local": VerticalLayout {
+                        spacing: 6px;
+                        TextRow { label: "Photo or folder"; hint: "A folder makes a slideshow"; text: State.photo-path-value; placeholder: "C:\\Users\\you\\Pictures\\me.jpg"; committed(v) => { Actions.set-option("photo.path", v); } }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Btn { glyph: Icons.photo; glyph-size: 12px; label: "Pick a photo…"; size: 28px; bg: Theme.surface; clicked => { Actions.pick-photo(false); } }
+                            Btn { glyph: Icons.folder; glyph-size: 12px; label: "Pick a folder…"; size: 28px; bg: Theme.surface; clicked => { Actions.pick-photo(true); } }
+                        }
+                        NumberRow { label: "Slideshow"; hint: "Seconds per photo when a folder is picked (0 = off)"; value: State.slideshow-value; max-value: 600; step: 5; suffix: "s"; edited(v) => { Actions.set-int("photo.slideshowSeconds", v); } }
+                    }
+                    if State.photo-source == "github": VerticalLayout {
+                        spacing: 6px;
+                        TextRow { label: "GitHub user"; hint: "Public profile: avatar, name, followers, repos"; text: State.github-value; placeholder: "octocat"; committed(v) => { Actions.set-option("photo.github", v); } }
+                        Hint { text: "Fetched from api.github.com at most once an hour, without signing in. Nothing else is sent."; }
+                    }
+                }
+
+                if root.section == "system": VerticalLayout {
+                    spacing: 6px;
+                    ToggleRow {
+                        label: "Start with Windows";
+                        hint: State.autostart == "blocked" ? "Disabled in Task Manager › Startup apps. Switch on here to allow it again." : "";
+                        checked: State.autostart == "on";
+                        toggled(v) => { Actions.set-autostart(v); }
+                    }
+                    ToggleRow {
+                        label: "Reserve space at the top";
+                        hint: "Maximized windows start below the notch, like with the taskbar";
+                        checked: State.reserve-space;
+                        toggled(v) => { Actions.set-bool("windows.reserveSpace", v); }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Btn { glyph: Icons.lyrics; glyph-size: 12px; label: "Open config.json"; size: 28px; bg: Theme.surface; clicked => { Actions.open-config(); } }
+                        Btn { glyph: Icons.folder; glyph-size: 12px; label: "Open data folder"; size: 28px; bg: Theme.surface; clicked => { Actions.open-data(); } }
+                    }
+                    Hint { text: "Settings: " + State.config-path + ". Notes, events and the tray list: " + State.data-path + ". Notchy only goes online for the GitHub card and lyrics, when you turn them on."; }
+                }
+            }
+        }
+    }
+}
